@@ -54,7 +54,8 @@ html,body{width:100%;height:100%;overflow:hidden;background:#050a14;font-family:
 .scene-formula{position:absolute;bottom:8px;right:10px;font-size:11px;font-family:monospace;opacity:.75;text-shadow:0 0 6px currentColor;pointer-events:none;z-index:10;}
 .scene-dot{position:absolute;top:8px;right:10px;width:7px;height:7px;border-radius:50%;box-shadow:0 0 8px currentColor;animation:pulse 2s infinite;z-index:10;}
 @keyframes pulse{0%,100%{opacity:.6}50%{opacity:1}}
-.scene-card canvas{position:absolute;inset:0;width:100%;height:100%;}
+.scene-card canvas{position:absolute;inset:0;width:100%;height:100%;touch-action:none;cursor:grab;}
+.scene-card canvas.dragging{cursor:grabbing;}
 
 /* RIGHT PANEL */
 #right{padding:10px 12px;display:flex;flex-direction:column;gap:12px;overflow:hidden;position:relative;z-index:10;margin:0 12px 10px 0;}
@@ -443,13 +444,36 @@ function onParamInput(k,v){state.params[k]=+v;}
 function adjParam(k,d){state.params[k]=Math.max(1,(+state.params[k]||1)+d);const el=document.getElementById('pinput-'+k);if(el)el.value=state.params[k];}
 function onScaleSlider(v){state.scale=+v;document.getElementById('scale-label').textContent=(+v).toFixed(2)+'x';}
 
-// Drag to rotate on active scene
+let activeDragId=null;
+
+// Drag to rotate on scenes
 function setupDrag(id){
   const canvas=document.getElementById('canvas-'+id);if(!canvas)return;
   const drag=state.drags[id];
-  canvas.onmousedown=e=>{drag.dragging=true;drag.lastX=e.clientX;drag.lastY=e.clientY;};
-  document.onmousemove=e=>{if(!drag.dragging)return;drag.extraRY+=(e.clientX-drag.lastX)*.01;drag.extraRX+=(e.clientY-drag.lastY)*.008;drag.lastX=e.clientX;drag.lastY=e.clientY;};
-  document.onmouseup=()=>{drag.dragging=false;};
+  const stopDrag=()=>{
+    if(activeDragId!==id)return;
+    drag.dragging=false;
+    activeDragId=null;
+    canvas.classList.remove('dragging');
+  };
+  canvas.onpointerdown=e=>{
+    activeDragId=id;
+    drag.dragging=true;
+    drag.lastX=e.clientX;
+    drag.lastY=e.clientY;
+    canvas.classList.add('dragging');
+    canvas.setPointerCapture?.(e.pointerId);
+  };
+  canvas.onpointermove=e=>{
+    if(activeDragId!==id||!drag.dragging)return;
+    drag.extraRY+=(e.clientX-drag.lastX)*.01;
+    drag.extraRX+=(e.clientY-drag.lastY)*.008;
+    drag.lastX=e.clientX;
+    drag.lastY=e.clientY;
+  };
+  canvas.onpointerup=stopDrag;
+  canvas.onpointercancel=stopDrag;
+  canvas.onlostpointercapture=stopDrag;
 }
 
 // ─── Main loop ────────────────────────────────────────────────────────────────
