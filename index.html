@@ -1,0 +1,487 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>数学模型可视化</title>
+<style>
+*{margin:0;padding:0;box-sizing:border-box;}
+html,body{width:100%;height:100%;overflow:hidden;background:#050a14;font-family:'Microsoft YaHei','PingFang SC',sans-serif;color:#e8f4ff;user-select:none;}
+::-webkit-scrollbar{width:4px}::-webkit-scrollbar-track{background:rgba(0,212,255,.05)}::-webkit-scrollbar-thumb{background:rgba(0,212,255,.3);border-radius:2px}
+#app{display:grid;grid-template-columns:220px 1fr 226px;grid-template-rows:52px 1fr;width:100vw;height:100vh;position:relative;overflow:hidden;}
+#particle-bg{position:fixed;inset:0;z-index:0;pointer-events:none;}
+.scanlines{position:fixed;inset:0;pointer-events:none;z-index:1;background:repeating-linear-gradient(0deg,transparent,transparent 2px,rgba(0,0,0,.03) 2px,rgba(0,0,0,.03) 4px);}
+.scan-line{position:fixed;left:0;right:0;height:2px;background:linear-gradient(90deg,transparent,rgba(0,212,255,.15),transparent);pointer-events:none;z-index:1;animation:scan 8s linear infinite;}
+@keyframes scan{0%{top:-2px}100%{top:100vh}}
+
+/* HEADER */
+#header{grid-column:1/-1;display:flex;align-items:center;justify-content:center;padding:0 20px;position:relative;z-index:10;}
+.hline{flex:1;height:1px;background:linear-gradient(90deg,transparent,rgba(0,212,255,.6),transparent);max-width:180px;}
+.htitle{text-align:center;padding:0 24px;}
+.htitle h1{font-size:20px;font-weight:700;letter-spacing:.12em;color:#e8f4ff;text-shadow:0 0 20px rgba(0,212,255,.5),0 0 40px rgba(0,212,255,.2);}
+.htitle p{font-size:10px;letter-spacing:.3em;color:rgba(0,212,255,.5);margin-top:2px;}
+
+/* GLASS PANEL */
+.glass{background:rgba(10,14,30,.72);backdrop-filter:blur(16px);border:1px solid rgba(0,212,255,.2);box-shadow:0 0 0 1px rgba(0,212,255,.08) inset,0 4px 32px rgba(0,0,0,.5);border-radius:10px;}
+
+/* LEFT PANEL */
+#left{padding:10px 8px;display:flex;flex-direction:column;gap:8px;overflow:hidden;position:relative;z-index:10;margin:0 0 10px 12px;}
+.panel-header{display:flex;align-items:center;gap:8px;padding-bottom:6px;border-bottom:1px solid rgba(0,212,255,.15);font-size:13px;font-weight:600;color:#a0d8ef;letter-spacing:.05em;}
+.panel-header-line{flex:1;height:1px;background:linear-gradient(90deg,rgba(0,212,255,.4),transparent);}
+.model-card{border-radius:8px;padding:8px 10px;background:rgba(10,14,30,.6);border:1px solid rgba(0,212,255,.15);cursor:pointer;transition:all .3s;position:relative;overflow:hidden;}
+.model-card::before{content:'';position:absolute;inset:0;background:linear-gradient(135deg,rgba(0,212,255,.05),transparent);opacity:0;transition:opacity .3s;}
+.model-card:hover::before{opacity:1;}
+.model-card:hover{border-color:rgba(0,212,255,.5);box-shadow:0 0 20px rgba(0,212,255,.2);transform:translateX(3px);}
+.model-card.active{border:1.5px solid rgba(0,212,255,.85);background:rgba(0,212,255,.07);box-shadow:0 0 24px rgba(0,212,255,.35);transform:translateX(4px);}
+.card-inner{display:flex;gap:10px;align-items:flex-start;}
+.card-thumb{width:52px;height:52px;border-radius:8px;border:1px solid rgba(0,212,255,.3);background:rgba(0,212,255,.05);display:flex;align-items:center;justify-content:center;flex-shrink:0;}
+.card-thumb svg{width:40px;height:40px;}
+.card-text{}
+.card-name{font-size:13px;font-weight:600;margin-bottom:3px;}
+.card-desc{font-size:10px;color:rgba(160,200,230,.7);line-height:1.5;white-space:pre-wrap;}
+.card-formula{font-size:11px;font-family:monospace;margin-top:4px;opacity:.85;}
+.left-quote{margin-top:auto;padding:8px 10px;border-top:1px solid rgba(0,212,255,.1);font-size:10px;color:rgba(120,180,220,.5);font-style:italic;line-height:1.6;}
+.corner{position:absolute;width:10px;height:10px;pointer-events:none;}
+.corner.tl{top:0;left:0;border-top:2px solid;border-left:2px solid;}
+.corner.br{bottom:0;right:0;border-bottom:2px solid;border-right:2px solid;}
+
+/* CENTER */
+#center{display:grid;grid-template-columns:1fr 1fr;grid-template-rows:1fr 1fr;gap:10px;padding:0 0 10px 0;position:relative;z-index:10;}
+.scene-card{border-radius:10px;background:rgba(5,10,25,.85);border:1px solid rgba(0,212,255,.2);cursor:pointer;position:relative;overflow:hidden;transition:all .3s;}
+.scene-card:hover{border-color:rgba(0,212,255,.5);box-shadow:0 0 20px rgba(0,212,255,.2);}
+.scene-card.active{border:1.5px solid rgba(0,212,255,.9);box-shadow:0 0 30px rgba(0,212,255,.4);}
+.scene-label{position:absolute;top:8px;left:10px;font-size:12px;color:rgba(0,212,255,.85);font-weight:600;letter-spacing:.04em;text-shadow:0 0 6px rgba(0,212,255,.8);pointer-events:none;z-index:10;}
+.scene-formula{position:absolute;bottom:8px;right:10px;font-size:11px;font-family:monospace;opacity:.75;text-shadow:0 0 6px currentColor;pointer-events:none;z-index:10;}
+.scene-dot{position:absolute;top:8px;right:10px;width:7px;height:7px;border-radius:50%;box-shadow:0 0 8px currentColor;animation:pulse 2s infinite;z-index:10;}
+@keyframes pulse{0%,100%{opacity:.6}50%{opacity:1}}
+.scene-card canvas{position:absolute;inset:0;width:100%;height:100%;}
+
+/* RIGHT PANEL */
+#right{padding:10px 12px;display:flex;flex-direction:column;gap:12px;overflow:hidden;position:relative;z-index:10;margin:0 12px 10px 0;}
+.section-label{display:flex;align-items:center;gap:6px;font-size:11px;color:rgba(0,212,255,.75);font-weight:600;letter-spacing:.05em;}
+.section-label-bar{width:3px;height:10px;border-radius:2px;background:rgba(0,212,255,.8);box-shadow:0 0 4px rgba(0,212,255,.6);}
+.section-label-line{flex:1;height:1px;background:linear-gradient(90deg,rgba(0,212,255,.3),transparent);}
+.dir-pad{display:grid;grid-template-columns:28px 28px 28px;grid-template-rows:28px 28px 28px;gap:3px;margin:8px auto;width:fit-content;}
+.dir-btn{width:28px;height:28px;background:rgba(0,212,255,.08);border:1px solid rgba(0,212,255,.25);color:rgba(0,212,255,.7);border-radius:4px;display:flex;align-items:center;justify-content:center;cursor:pointer;font-size:12px;transition:all .2s;}
+.dir-btn:hover{background:rgba(0,212,255,.2);color:#00d4ff;box-shadow:0 0 6px rgba(0,212,255,.3);}
+.dir-center{width:28px;height:28px;border-radius:4px;background:rgba(0,212,255,.05);border:1px solid rgba(0,212,255,.15);display:flex;align-items:center;justify-content:center;}
+.dir-center-dot{width:8px;height:8px;border-radius:50%;background:rgba(0,212,255,.4);}
+.play-btn{width:32px;height:32px;border-radius:50%;background:rgba(0,212,255,.15);border:1.5px solid rgba(0,212,255,.6);display:flex;align-items:center;justify-content:center;cursor:pointer;transition:all .2s;color:#00d4ff;font-size:12px;}
+.play-btn:hover{background:rgba(0,212,255,.3);box-shadow:0 0 12px rgba(0,212,255,.5);transform:scale(1.1);}
+.anim-row{display:flex;align-items:center;gap:8px;margin-top:6px;}
+.speed-row{display:flex;gap:4px;margin-top:8px;justify-content:center;}
+.speed-badge{padding:2px 10px;border-radius:4px;border:1px solid rgba(0,212,255,.3);font-size:12px;color:rgba(0,212,255,.5);cursor:pointer;transition:all .2s;background:transparent;}
+.speed-badge:hover{background:rgba(0,212,255,.1);}
+.speed-badge.active{background:rgba(0,212,255,.2);border-color:rgba(0,212,255,.8);color:#00d4ff;box-shadow:0 0 8px rgba(0,212,255,.3);}
+.neon-slider{-webkit-appearance:none;appearance:none;background:rgba(0,212,255,.12);border-radius:9999px;height:4px;outline:none;border:1px solid rgba(0,212,255,.2);flex:1;}
+.neon-slider::-webkit-slider-thumb{-webkit-appearance:none;width:14px;height:14px;border-radius:50%;background:#00d4ff;box-shadow:0 0 8px rgba(0,212,255,.8);cursor:pointer;}
+.param-rows{display:flex;flex-direction:column;gap:6px;margin-top:6px;}
+.param-row{display:flex;align-items:center;gap:6px;}
+.param-label{font-size:11px;color:rgba(160,200,230,.7);flex:1;}
+.param-input{background:rgba(0,212,255,.06);border:1px solid rgba(0,212,255,.25);color:#00d4ff;text-align:center;outline:none;font-family:monospace;width:52px;height:28px;border-radius:4px;font-size:13px;}
+.param-input:focus{border-color:rgba(0,212,255,.7);box-shadow:0 0 8px rgba(0,212,255,.3);}
+.param-btn{width:26px;height:26px;border-radius:4px;border:1px solid rgba(0,212,255,.3);background:rgba(0,212,255,.08);color:#00d4ff;font-size:16px;line-height:1;display:flex;align-items:center;justify-content:center;cursor:pointer;transition:all .2s;}
+.param-btn:hover{background:rgba(0,212,255,.2);box-shadow:0 0 8px rgba(0,212,255,.3);}
+.scale-row{margin-top:8px;}
+.scale-label{text-align:right;font-size:12px;font-family:monospace;color:#00d4ff;margin-top:4px;}
+.active-info{margin-top:auto;padding:8px;border-radius:6px;}
+.active-info-name{font-size:11px;font-weight:600;margin-bottom:3px;}
+.active-info-formula{font-size:10px;font-family:monospace;}
+.icon-row{display:flex;justify-content:center;gap:6px;margin-top:4px;}
+</style>
+</head>
+<body>
+<canvas id="particle-bg"></canvas>
+<div class="scanlines"></div>
+<div class="scan-line"></div>
+
+<div id="app">
+  <!-- HEADER -->
+  <div id="header">
+    <div class="hline"></div>
+    <div class="htitle">
+      <h1>数学模型可视化</h1>
+      <p>MATHEMATICAL MODEL VISUALIZATION</p>
+    </div>
+    <div class="hline"></div>
+  </div>
+
+  <!-- LEFT PANEL -->
+  <div id="left" class="glass">
+    <div class="panel-header">
+      <span style="color:rgba(0,212,255,.6);font-size:14px">‹</span>
+      选择模型
+      <div class="panel-header-line"></div>
+    </div>
+    <div id="model-cards"></div>
+    <div class="left-quote"><span style="opacity:.4">"</span> 数学是宇宙的语言，模型是思维的翅膀。 <span style="opacity:.4">"</span></div>
+  </div>
+
+  <!-- CENTER -->
+  <div id="center"></div>
+
+  <!-- RIGHT PANEL -->
+  <div id="right" class="glass">
+    <div class="panel-header">
+      <span style="color:rgba(0,212,255,.6);font-size:13px">≡</span>
+      参数调节
+    </div>
+
+    <div>
+      <div class="section-label"><div class="section-label-bar"></div>视角控制<div class="section-label-line"></div></div>
+      <div class="dir-pad">
+        <div></div>
+        <button class="dir-btn" onclick="adjustAngle(-15)">▲</button>
+        <button class="dir-btn" style="font-size:10px" onclick="resetView()" title="重置">⌂</button>
+        <button class="dir-btn" onclick="adjustAngle(-15)">◀</button>
+        <div class="dir-center"><div class="dir-center-dot"></div></div>
+        <button class="dir-btn" onclick="adjustAngle(15)">▶</button>
+        <div></div>
+        <button class="dir-btn" onclick="adjustAngle(15)">▼</button>
+        <button class="dir-btn" style="font-size:10px" onclick="resetView()">⤢</button>
+      </div>
+      <div class="icon-row">
+        <button class="dir-btn" style="font-size:10px" onclick="setAngle(0)">□</button>
+        <button class="dir-btn" style="font-size:10px" onclick="resetView()">↺</button>
+      </div>
+    </div>
+
+    <div>
+      <div class="section-label"><div class="section-label-bar"></div>动画控制<div class="section-label-line"></div></div>
+      <div class="anim-row">
+        <button class="play-btn" id="play-btn" onclick="togglePlay()">▶</button>
+        <input type="range" class="neon-slider" id="speed-slider" min="0.1" max="3" step="0.1" value="1" oninput="onSpeedSlider(this.value)">
+      </div>
+      <div class="speed-row">
+        <button class="speed-badge active" onclick="setSpeed(0.5)" data-speed="0.5">0.5x</button>
+        <button class="speed-badge active" onclick="setSpeed(1)" data-speed="1">1x</button>
+        <button class="speed-badge" onclick="setSpeed(1.5)" data-speed="1.5">1.5x</button>
+        <button class="speed-badge" onclick="setSpeed(2)" data-speed="2">2x</button>
+      </div>
+    </div>
+
+    <div>
+      <div class="section-label"><div class="section-label-bar"></div>数值输入<div class="section-label-line"></div></div>
+      <div class="param-rows" id="param-rows"></div>
+    </div>
+
+    <div>
+      <div class="section-label"><div class="section-label-bar"></div>模型缩放<div class="section-label-line"></div></div>
+      <div class="scale-row">
+        <input type="range" class="neon-slider" id="scale-slider" min="0.5" max="2.5" step="0.05" value="1.25" oninput="onScaleSlider(this.value)" style="width:100%">
+        <div class="scale-label" id="scale-label">1.25x</div>
+      </div>
+    </div>
+
+    <div class="active-info" id="active-info"></div>
+  </div>
+</div>
+
+<script>
+// ─── State ────────────────────────────────────────────────────────────────────
+const MODELS = [
+  {id:'pythagorean',name:'勾股定理',nameEn:'Pythagorean Theorem',
+   desc:'直角三角形三边之间的关系：\n两直角边的平方和等于斜边的平方。',
+   formula:'a² + b² = c²',color:'#00d4ff'},
+  {id:'fibonacci',name:'斐波那契数列螺旋',nameEn:'Fibonacci Spiral',
+   desc:'基于斐波那契数列构建的螺旋线，\n自然界中广泛存在的数学美。',
+   formula:'0, 1, 1, 2, 3, 5, 8, 13, ...',color:'#ffd700'},
+  {id:'euler',name:'欧拉回路',nameEn:'Euler Circuit',
+   desc:'图论中的经典问题：在图中不重复\n经过每条边且回到起点的回路，\n满足欧拉定理的图存在欧拉回路。',
+   formula:'∀v: deg(v) = 2k',color:'#9b4dff'},
+  {id:'mobius',name:'莫比乌斯环',nameEn:'Möbius Strip',
+   desc:'只有一个面和一条边的拓扑结构，\n象征无限与循环，具有独特的几何性质。',
+   formula:'χ = 0',color:'#b070ff'},
+];
+
+const ICONS = {
+  pythagorean:`<svg viewBox="0 0 48 48" xmlns="http://www.w3.org/2000/svg"><defs><filter id="gp"><feGaussianBlur stdDeviation="1.5" result="b"/><feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge></filter></defs><polygon points="8,38 38,38 8,12" fill="rgba(0,212,255,0.1)" stroke="#00d4ff" stroke-width="1.5" filter="url(#gp)"/><path d="M8,32 L14,32 L14,38" fill="none" stroke="#00d4ff" stroke-width="1" opacity="0.7"/><text x="16" y="34" fill="#00d4ff" font-size="7">b</text><text x="3" y="26" fill="#00d4ff" font-size="7">a</text><text x="24" y="22" fill="#ffd700" font-size="7">c</text></svg>`,
+  fibonacci:`<svg viewBox="0 0 48 48" xmlns="http://www.w3.org/2000/svg"><defs><filter id="gf"><feGaussianBlur stdDeviation="1.5" result="b"/><feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge></filter></defs><path d="M24,24 C24,21 21,18 18,18 C14,18 11,21 11,25 C11,30 15,34 20,36 C26,38 33,35 37,30 C41,24 40,16 35,11 C30,6 22,5 16,8" fill="none" stroke="#ffd700" stroke-width="1.8" filter="url(#gf)"/><circle cx="24" cy="24" r="2" fill="#ffd700" filter="url(#gf)"/></svg>`,
+  euler:`<svg viewBox="0 0 48 48" xmlns="http://www.w3.org/2000/svg"><defs><filter id="ge"><feGaussianBlur stdDeviation="1.2" result="b"/><feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge></filter></defs><g stroke="#9b4dff" stroke-width="1.3" opacity="0.8" filter="url(#ge)"><line x1="24" y1="8" x2="38" y2="24"/><line x1="38" y1="24" x2="32" y2="40"/><line x1="32" y1="40" x2="16" y2="40"/><line x1="16" y1="40" x2="10" y2="24"/><line x1="10" y1="24" x2="24" y2="8"/><line x1="24" y1="8" x2="32" y2="40"/><line x1="38" y1="24" x2="16" y2="40"/></g><g fill="#9b4dff" filter="url(#ge)"><circle cx="24" cy="8" r="3"/><circle cx="38" cy="24" r="3"/><circle cx="32" cy="40" r="3"/><circle cx="16" cy="40" r="3"/><circle cx="10" cy="24" r="3"/></g></svg>`,
+  mobius:`<svg viewBox="0 0 48 48" xmlns="http://www.w3.org/2000/svg"><defs><filter id="gm"><feGaussianBlur stdDeviation="1.5" result="b"/><feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge></filter></defs><path d="M10,24 C10,18 15,14 20,17 C26,20 22,30 28,33 C33,36 38,32 38,26" fill="none" stroke="#b070ff" stroke-width="2.5" filter="url(#gm)"/><path d="M38,22 C38,16 33,12 28,15 C22,18 26,28 20,31 C15,34 10,30 10,24" fill="none" stroke="#00d4ff" stroke-width="2.5" filter="url(#gm)"/></svg>`,
+};
+
+const state = {
+  active: 'pythagorean',
+  playing: true,
+  speed: 1,
+  angle: 45,
+  scale: 1.25,
+  params: {param1:5, param2:8, param3:13, angle:45},
+  elapsed: {},
+  canvases: {},
+  drags: {},
+};
+
+MODELS.forEach(m => { state.elapsed[m.id] = 0; state.drags[m.id] = {extraRY:0, extraRX:0, dragging:false, lastX:0, lastY:0}; });
+
+// ─── 3D Math helpers ──────────────────────────────────────────────────────────
+function rotX(v,a){return[v[0],v[1]*Math.cos(a)-v[2]*Math.sin(a),v[1]*Math.sin(a)+v[2]*Math.cos(a)];}
+function rotY(v,a){return[v[0]*Math.cos(a)+v[2]*Math.sin(a),v[1],-v[0]*Math.sin(a)+v[2]*Math.cos(a)];}
+function proj(v,cx,cy,fov){const z=v[2]+fov;const sc=fov/Math.max(z,0.1);return[cx+v[0]*sc,cy+v[1]*sc,sc];}
+function glow(ctx,c,b=8){ctx.shadowBlur=b;ctx.shadowColor=c;}
+function noGlow(ctx){ctx.shadowBlur=0;ctx.shadowColor='transparent';}
+
+// ─── Pythagorean ──────────────────────────────────────────────────────────────
+function drawPythagorean(ctx,w,h,t,scale,drag,params){
+  const cx=w/2,cy=h/2,fov=Math.min(w,h)*.8;
+  const a=(params.param1||3)/5, b=(params.param2||4)/5;
+  const c=Math.sqrt(a*a+b*b), s=scale*Math.min(w,h)*.28;
+  const na=(a/c)*s, nb=(b/c)*s;
+  const verts=[[-nb*.7,na*.7,0],[nb*1.3,na*.7,0],[-nb*.7,-na*1.3,0]];
+  const rx=Math.sin(t*.15)*.25+drag.extraRX;
+  const ry=t*.4+drag.extraRY;
+  const tf=verts.map(v=>rotX(rotY(v,ry),rx));
+  const pj=tf.map(v=>proj(v,cx,cy,fov));
+  ctx.beginPath();ctx.moveTo(pj[0][0],pj[0][1]);ctx.lineTo(pj[1][0],pj[1][1]);ctx.lineTo(pj[2][0],pj[2][1]);ctx.closePath();
+  ctx.fillStyle='rgba(0,80,120,.2)';ctx.fill();
+  const ec=['#00d4ff','#ffd700','#9b4dff'];
+  [[0,1],[0,2],[1,2]].forEach(([ai,bi],i)=>{
+    ctx.beginPath();ctx.moveTo(pj[ai][0],pj[ai][1]);ctx.lineTo(pj[bi][0],pj[bi][1]);
+    ctx.strokeStyle=ec[i];ctx.lineWidth=2;glow(ctx,ec[i],10);ctx.stroke();noGlow(ctx);
+  });
+  const o=pj[0],toB=[pj[1][0]-o[0],pj[1][1]-o[1]],toC=[pj[2][0]-o[0],pj[2][1]-o[1]];
+  const lB=Math.sqrt(toB[0]**2+toB[1]**2)||1,lC=Math.sqrt(toC[0]**2+toC[1]**2)||1;
+  const sz=Math.min(w,h)*.05,bD=[toB[0]/lB*sz,toB[1]/lB*sz],cD=[toC[0]/lC*sz,toC[1]/lC*sz];
+  ctx.beginPath();ctx.moveTo(o[0]+bD[0],o[1]+bD[1]);ctx.lineTo(o[0]+bD[0]+cD[0],o[1]+bD[1]+cD[1]);ctx.lineTo(o[0]+cD[0],o[1]+cD[1]);
+  ctx.strokeStyle='rgba(0,212,255,.6)';ctx.lineWidth=1.2;ctx.stroke();
+  pj.forEach(([x,y],i)=>{ctx.beginPath();ctx.arc(x,y,4,0,Math.PI*2);ctx.fillStyle=ec[i];glow(ctx,ec[i],12);ctx.fill();noGlow(ctx);});
+  const mids=[([(pj[0][0]+pj[2][0])/2-12,(pj[0][1]+pj[2][1])/2]),[(pj[0][0]+pj[1][0])/2,(pj[0][1]+pj[1][1])/2+14],[(pj[1][0]+pj[2][0])/2+10,(pj[1][1]+pj[2][1])/2]];
+  ctx.font='bold 13px monospace';
+  ['a','b','c'].forEach((l,i)=>{ctx.fillStyle=ec[i];glow(ctx,ec[i],8);ctx.fillText(l,mids[i][0],mids[i][1]);noGlow(ctx);});
+  ctx.font='bold 12px monospace';ctx.fillStyle='rgba(0,212,255,.75)';glow(ctx,'#00d4ff',8);ctx.fillText('a² + b² = c²',cx-42,h-12);noGlow(ctx);
+}
+
+// ─── Fibonacci ────────────────────────────────────────────────────────────────
+function drawFibonacci(ctx,w,h,t,scale,drag,params){
+  const cx=w/2,cy=h/2,fov=Math.min(w,h)*.9;
+  const turns=Math.max(3,Math.min(params.param1||5,10));
+  const s=scale*Math.min(w,h)*.38;
+  const rz=t*.3+drag.extraRY, rx=Math.PI*.3+Math.sin(t*.2)*.15+drag.extraRX;
+  const maxR=(0.04+0.018*turns*Math.PI*2)*s;
+  const ringPts=[];
+  for(let i=0;i<=64;i++){const a=(i/64)*Math.PI*2;const x3=maxR*Math.cos(a),z3=maxR*Math.sin(a)*Math.sin(rx),y3=-maxR*Math.sin(a)*Math.cos(rx);const rv=rotY([x3,y3,z3],rz);const[px,py]=proj(rv,cx,cy,fov);ringPts.push([px,py]);}
+  ctx.beginPath();ringPts.forEach(([x,y],i)=>i===0?ctx.moveTo(x,y):ctx.lineTo(x,y));ctx.closePath();ctx.strokeStyle='rgba(255,215,0,.4)';ctx.lineWidth=1;glow(ctx,'#ffd700',6);ctx.stroke();noGlow(ctx);
+  for(let i=0;i<8;i++){const a=(i/8)*Math.PI*2;const x3=maxR*Math.cos(a),z3=maxR*Math.sin(a)*Math.sin(rx),y3=-maxR*Math.sin(a)*Math.cos(rx);const rv=rotY([x3,y3,z3],rz);const[px,py]=proj(rv,cx,cy,fov);const[ox,oy]=proj(rotY([0,0,0],rz),cx,cy,fov);ctx.beginPath();ctx.moveTo(ox,oy);ctx.lineTo(px,py);ctx.strokeStyle='rgba(255,215,0,.1)';ctx.lineWidth=.8;ctx.stroke();}
+  const N=Math.floor(turns*60),pts=[];
+  for(let i=0;i<=N;i++){const a=(i/N)*turns*Math.PI*2;const r=(0.04+0.018*a)*s;const x3=r*Math.cos(a),z3=r*Math.sin(a)*Math.sin(rx),y3=-r*Math.sin(a)*Math.cos(rx);const rv=rotY([x3,y3,z3],rz);const[px,py]=proj(rv,cx,cy,fov);const tf=i/N;const rr=Math.floor(255*(1-tf)+255*tf),gg=Math.floor(215*(1-tf)+100*tf);pts.push([px,py,`rgb(${rr},${gg},0)`]);}
+  for(let i=1;i<pts.length;i++){ctx.beginPath();ctx.moveTo(pts[i-1][0],pts[i-1][1]);ctx.lineTo(pts[i][0],pts[i][1]);ctx.strokeStyle=pts[i][2];ctx.lineWidth=2;glow(ctx,'#ffd700',8);ctx.stroke();noGlow(ctx);}
+  const fibs=[1,1,2,3,5,8,13,21,34];
+  fibs.slice(0,Math.min(7,turns+1)).forEach((n,i)=>{const a=i*Math.PI*2*.618;const r=(n/fibs[Math.min(i+2,fibs.length-1)])*maxR*.85;const x3=r*Math.cos(a),z3=r*Math.sin(a)*Math.sin(rx),y3=-r*Math.sin(a)*Math.cos(rx);const rv=rotY([x3,y3,z3],rz);const[px,py]=proj(rv,cx,cy,fov);ctx.beginPath();ctx.arc(px,py,3.5,0,Math.PI*2);ctx.fillStyle='#ffd700';glow(ctx,'#ffd700',10);ctx.fill();noGlow(ctx);});
+  ctx.beginPath();ctx.arc(cx,cy,3,0,Math.PI*2);ctx.fillStyle='#ffd700';glow(ctx,'#ffd700',12);ctx.fill();noGlow(ctx);
+}
+
+// ─── Euler ────────────────────────────────────────────────────────────────────
+function drawEuler(ctx,w,h,t,scale,drag,params){
+  const cx=w/2,cy=h/2,s=scale*Math.min(w,h)*.3,fov=Math.min(w,h)*.85;
+  const ry=t*.35+drag.extraRY, rx=Math.sin(t*.17)*.25+drag.extraRX;
+  const nodes=[[ 0,-.55*s,0],[.52*s,-.17*s,0],[.32*s,.45*s,.15*s],[-.32*s,.45*s,-.15*s],[-.52*s,-.17*s,0],[0,-.07*s,.35*s]];
+  const tf2=nodes.map(v=>rotX(rotY(v,ry),rx));
+  const pj=tf2.map(v=>proj(v,cx,cy,fov));
+  const edges=[[0,1],[1,2],[2,3],[3,4],[4,0],[0,2],[1,3],[2,5],[3,5],[1,5]];
+  const ec=['#00d4ff','#ffd700','#9b4dff','#00ff88','#ff4488'];
+  edges.forEach(([ai,bi],i)=>{
+    const pa=pj[ai],pb=pj[bi],col=ec[i%ec.length];
+    ctx.beginPath();ctx.moveTo(pa[0],pa[1]);ctx.lineTo(pb[0],pb[1]);ctx.strokeStyle=col+'55';ctx.lineWidth=4;ctx.stroke();
+    ctx.beginPath();ctx.moveTo(pa[0],pa[1]);ctx.lineTo(pb[0],pb[1]);ctx.strokeStyle=col;ctx.lineWidth=1.8;glow(ctx,col,12);ctx.stroke();noGlow(ctx);
+  });
+  const nc=['#00d4ff','#9b4dff','#00d4ff','#9b4dff','#00d4ff','#ffd700'];
+  pj.forEach(([x,y],i)=>{
+    const col=nc[i];
+    ctx.beginPath();ctx.arc(x,y,10,0,Math.PI*2);ctx.strokeStyle=col+'55';ctx.lineWidth=2;glow(ctx,col,6);ctx.stroke();noGlow(ctx);
+    const gr=ctx.createRadialGradient(x-2,y-2,1,x,y,7);gr.addColorStop(0,'#ffffff88');gr.addColorStop(.4,col);gr.addColorStop(1,col+'44');
+    ctx.beginPath();ctx.arc(x,y,7,0,Math.PI*2);ctx.fillStyle=gr;glow(ctx,col,14);ctx.fill();noGlow(ctx);
+  });
+}
+
+// ─── Mobius ───────────────────────────────────────────────────────────────────
+function drawMobius(ctx,w,h,t,scale,drag,params){
+  const cx=w/2,cy=h/2,R=scale*Math.min(w,h)*.22,fov=Math.min(w,h)*.85;
+  const W2=.22*scale*Math.min(w,h)*.12*((params.param1||5)/5);
+  const ry=t*.3+drag.extraRY, rx=Math.sin(t*.2)*.3+.4+drag.extraRX;
+  const segs=120,strips=10;
+  for(let j=0;j<=strips;j++){
+    const vf=j/strips-.5,pts=[];
+    for(let i=0;i<=segs;i++){const u=(i/segs)*Math.PI*2,half=u/2,v2=vf*W2*2;const x3=(R+v2*Math.cos(half))*Math.cos(u),y3=(R+v2*Math.cos(half))*Math.sin(u),z3=v2*Math.sin(half);const rv=rotX(rotY([x3,y3,z3],ry),rx);const[px,py]=proj(rv,cx,cy,fov);pts.push([px,py]);}
+    const tf=j/strips,rr=Math.floor(155*(1-tf)),gg=Math.floor(77*(1-tf)+139*tf),alpha=(j===0||j===strips)?.8:.3;
+    ctx.beginPath();pts.forEach(([x,y],i)=>i===0?ctx.moveTo(x,y):ctx.lineTo(x,y));
+    ctx.strokeStyle=`rgba(${rr},${gg},255,${alpha})`;ctx.lineWidth=(j===0||j===strips)?1.8:.7;
+    if(j===0||j===strips)glow(ctx,j===0?'#9b4dff':'#00d4ff',12);ctx.stroke();noGlow(ctx);
+  }
+  for(let i=0;i<segs;i+=2){
+    const face=[];
+    for(const[u,vf] of[[(i/segs)*Math.PI*2,-.5],[(i+2)/segs*Math.PI*2,-.5],[(i+2)/segs*Math.PI*2,.5],[(i/segs)*Math.PI*2,.5]]){
+      const half=u/2,v2=vf*W2*2;const x3=(R+v2*Math.cos(half))*Math.cos(u),y3=(R+v2*Math.cos(half))*Math.sin(u),z3=v2*Math.sin(half);const rv=rotX(rotY([x3,y3,z3],ry),rx);const[px,py]=proj(rv,cx,cy,fov);face.push([px,py]);
+    }
+    const tf=i/segs;ctx.beginPath();face.forEach(([x,y],idx)=>idx===0?ctx.moveTo(x,y):ctx.lineTo(x,y));ctx.closePath();ctx.fillStyle=`rgba(${Math.floor(155-100*tf)},${Math.floor(77+139*tf)},255,.12)`;ctx.fill();
+  }
+  const cPts=[];
+  for(let i=0;i<=segs*2;i++){const u=(i/(segs*2))*Math.PI*2,half=u/2;const x3=R*Math.cos(u),y3=R*Math.sin(u);const x2=x3*Math.cos(half),z2=x3*Math.sin(half);const rv=rotX(rotY([x2,y3,z2],ry),rx);const[px,py]=proj(rv,cx,cy,fov);cPts.push([px,py]);}
+  ctx.beginPath();cPts.forEach(([x,y],i)=>i===0?ctx.moveTo(x,y):ctx.lineTo(x,y));ctx.strokeStyle='rgba(155,77,255,.6)';ctx.lineWidth=1.5;glow(ctx,'#9b4dff',10);ctx.stroke();noGlow(ctx);
+}
+
+// ─── Draw dispatcher ──────────────────────────────────────────────────────────
+function drawModel(id,canvas,t){
+  const ctx=canvas.getContext('2d');if(!ctx)return;
+  const w=canvas.width,h=canvas.height;if(!w||!h)return;
+  try{
+    ctx.clearRect(0,0,w,h);
+    const bg=ctx.createRadialGradient(w/2,h/2,0,w/2,h/2,Math.max(w,h)*.6);
+    bg.addColorStop(0,'rgba(5,10,30,.95)');bg.addColorStop(1,'rgba(2,4,14,.98)');
+    ctx.fillStyle=bg;ctx.fillRect(0,0,w,h);
+    const drag=state.drags[id];
+    const p={param1:+state.params.param1,param2:+state.params.param2,param3:+state.params.param3,angle:+state.params.angle};
+    if(id==='pythagorean')drawPythagorean(ctx,w,h,t,state.scale,drag,p);
+    else if(id==='fibonacci')drawFibonacci(ctx,w,h,t,state.scale,drag,p);
+    else if(id==='euler')drawEuler(ctx,w,h,t,state.scale,drag,p);
+    else if(id==='mobius')drawMobius(ctx,w,h,t,state.scale,drag,p);
+  }catch(e){}
+}
+
+// ─── Particle background ──────────────────────────────────────────────────────
+(function(){
+  const c=document.getElementById('particle-bg');
+  const ctx=c.getContext('2d');
+  c.width=window.innerWidth;c.height=window.innerHeight;
+  const N=100,cols=['#00d4ff','#9b4dff','#4488ff','#00ff88','#ffd700'];
+  const pts=Array.from({length:N},()=>({x:Math.random()*c.width,y:Math.random()*c.height,vx:(Math.random()-.5)*.3,vy:(Math.random()-.5)*.3,r:Math.random()*1.5+.3,a:Math.random()*.6+.1,col:cols[Math.floor(Math.random()*cols.length)]}));
+  function tick(){
+    ctx.clearRect(0,0,c.width,c.height);
+    ctx.fillStyle='rgba(0,212,255,.04)';
+    for(let x=0;x<c.width;x+=60)for(let y=0;y<c.height;y+=60){ctx.beginPath();ctx.arc(x,y,1,0,Math.PI*2);ctx.fill();}
+    for(let i=0;i<N;i++)for(let j=i+1;j<N;j++){const dx=pts[i].x-pts[j].x,dy=pts[i].y-pts[j].y,d=Math.sqrt(dx*dx+dy*dy);if(d<120){ctx.beginPath();ctx.strokeStyle=`rgba(0,212,255,${(1-d/120)*.08})`;ctx.lineWidth=.5;ctx.moveTo(pts[i].x,pts[i].y);ctx.lineTo(pts[j].x,pts[j].y);ctx.stroke();}}
+    pts.forEach(p=>{const h2=p.col.slice(1);const rr=parseInt(h2.slice(0,2),16),gg=parseInt(h2.slice(2,4),16),bb=parseInt(h2.slice(4,6),16);ctx.beginPath();ctx.arc(p.x,p.y,p.r,0,Math.PI*2);ctx.fillStyle=`rgba(${rr},${gg},${bb},${p.a})`;ctx.fill();p.x+=p.vx;p.y+=p.vy;if(p.x<0)p.x=c.width;if(p.x>c.width)p.x=0;if(p.y<0)p.y=c.height;if(p.y>c.height)p.y=0;});
+    requestAnimationFrame(tick);
+  }
+  tick();
+})();
+
+// ─── Build DOM ────────────────────────────────────────────────────────────────
+function buildDOM(){
+  // Left cards
+  const cardsEl=document.getElementById('model-cards');
+  cardsEl.style.cssText='display:flex;flex-direction:column;gap:8px;';
+  MODELS.forEach(m=>{
+    const div=document.createElement('div');
+    div.className='model-card'+(m.id===state.active?' active':'');
+    div.id='card-'+m.id;
+    div.innerHTML=`<div class="corner tl" style="border-color:${m.color};opacity:${m.id===state.active?1:.4}"></div><div class="corner br" style="border-color:${m.color};opacity:${m.id===state.active?1:.4}"></div><div class="card-inner"><div class="card-thumb">${ICONS[m.id]}</div><div class="card-text"><div class="card-name" style="color:${m.id===state.active?m.color:'#c8e0f0'};text-shadow:${m.id===state.active?'0 0 8px '+m.color+'80':'none'}">${m.name}</div><div class="card-desc">${m.desc}</div><div class="card-formula" style="color:${m.id===state.active?m.color:'rgba(0,212,255,.5)'}">${m.formula}</div></div></div>`;
+    div.onclick=()=>selectModel(m.id);
+    cardsEl.appendChild(div);
+  });
+
+  // Center grid
+  const centerEl=document.getElementById('center');
+  MODELS.forEach(m=>{
+    const div=document.createElement('div');
+    div.className='scene-card'+(m.id===state.active?' active':'');
+    div.id='scene-'+m.id;
+    const corners=MODELS.map(()=>'').join('');
+    div.innerHTML=`<div class="corner tl" style="border-color:${m.color}"></div><div class="corner tr" style="border-color:${m.color};top:0;right:0;border-top:2px solid;border-right:2px solid;position:absolute;width:10px;height:10px;pointer-events:none"></div><div class="corner bl" style="border-color:${m.color};bottom:0;left:0;border-bottom:2px solid;border-left:2px solid;position:absolute;width:10px;height:10px;pointer-events:none"></div><div class="corner br" style="border-color:${m.color}"></div><div class="scene-label">${m.name}</div><div class="scene-formula" style="color:${m.color}">${m.formula}</div>${m.id===state.active?`<div class="scene-dot" style="background:${m.color};color:${m.color}"></div>`:''}<canvas id="canvas-${m.id}"></canvas>`;
+    div.onclick=()=>selectModel(m.id);
+    centerEl.appendChild(div);
+    // Setup canvas sizing
+    setTimeout(()=>resizeCanvas(m.id),0);
+  });
+
+  // Param rows
+  buildParamRows();
+  updateActiveInfo();
+}
+
+function buildParamRows(){
+  const el=document.getElementById('param-rows');
+  el.innerHTML='';
+  const defs=[{l:'参数 1',k:'param1'},{l:'参数 2',k:'param2'},{l:'参数 3',k:'param3'},{l:'角度 (°)',k:'angle'}];
+  defs.forEach(({l,k})=>{
+    const row=document.createElement('div');row.className='param-row';
+    row.innerHTML=`<span class="param-label">${l}</span><input class="param-input" type="number" value="${state.params[k]}" id="pinput-${k}" oninput="onParamInput('${k}',this.value)"><button class="param-btn" onclick="adjParam('${k}',-1)">−</button><button class="param-btn" onclick="adjParam('${k}',1)">+</button>`;
+    el.appendChild(row);
+  });
+}
+
+function updateActiveInfo(){
+  const m=MODELS.find(x=>x.id===state.active);
+  const el=document.getElementById('active-info');
+  el.style.cssText=`background:${m.color}0d;border:1px solid ${m.color}33;border-radius:6px;padding:8px;margin-top:auto`;
+  el.innerHTML=`<div class="active-info-name" style="color:${m.color};text-shadow:0 0 6px ${m.color}80">${m.name}</div><div class="active-info-formula" style="color:${m.color}bb">${m.formula}</div>`;
+}
+
+function resizeCanvas(id){
+  const canvas=document.getElementById('canvas-'+id);if(!canvas)return;
+  const dpr=Math.min(devicePixelRatio,2);
+  canvas.width=canvas.offsetWidth*dpr;canvas.height=canvas.offsetHeight*dpr;
+  state.canvases[id]=canvas;
+}
+
+// ─── Interaction ──────────────────────────────────────────────────────────────
+function selectModel(id){
+  state.active=id;
+  MODELS.forEach(m=>{
+    const card=document.getElementById('card-'+m.id);
+    const scene=document.getElementById('scene-'+m.id);
+    if(card){card.className='model-card'+(m.id===id?' active':'');card.querySelector('.card-name').style.color=m.id===id?m.color:'#c8e0f0';card.querySelector('.card-name').style.textShadow=m.id===id?'0 0 8px '+m.color+'80':'none';card.querySelector('.card-formula').style.color=m.id===id?m.color:'rgba(0,212,255,.5)';[...card.querySelectorAll('.corner')].forEach(c=>c.style.opacity=m.id===id?1:.4);}
+    if(scene){scene.className='scene-card'+(m.id===id?' active':'');const dot=scene.querySelector('.scene-dot');if(m.id===id&&!dot){const d=document.createElement('div');d.className='scene-dot';d.style.cssText=`background:${m.color};color:${m.color};position:absolute;top:8px;right:10px;z-index:10;`;scene.appendChild(d);}else if(m.id!==id&&dot)dot.remove();}
+  });
+  updateActiveInfo();
+}
+
+function togglePlay(){
+  state.playing=!state.playing;
+  document.getElementById('play-btn').innerHTML=state.playing?'⏸':'▶';
+}
+function setSpeed(s){
+  state.speed=s;
+  document.getElementById('speed-slider').value=s;
+  document.querySelectorAll('.speed-badge').forEach(b=>{b.classList.toggle('active',+b.dataset.speed===s);});
+}
+function onSpeedSlider(v){state.speed=+v;document.querySelectorAll('.speed-badge').forEach(b=>b.classList.remove('active'));}
+function adjustAngle(d){state.params.angle=Math.max(0,Math.min(360,(+state.params.angle+d)));const el=document.getElementById('pinput-angle');if(el)el.value=state.params.angle;}
+function setAngle(v){state.params.angle=v;const el=document.getElementById('pinput-angle');if(el)el.value=v;}
+function resetView(){state.scale=1.25;state.params.angle=45;document.getElementById('scale-slider').value=1.25;document.getElementById('scale-label').textContent='1.25x';const el=document.getElementById('pinput-angle');if(el)el.value=45;}
+function onParamInput(k,v){state.params[k]=+v;}
+function adjParam(k,d){state.params[k]=Math.max(1,(+state.params[k]||1)+d);const el=document.getElementById('pinput-'+k);if(el)el.value=state.params[k];}
+function onScaleSlider(v){state.scale=+v;document.getElementById('scale-label').textContent=(+v).toFixed(2)+'x';}
+
+// Drag to rotate on active scene
+function setupDrag(id){
+  const canvas=document.getElementById('canvas-'+id);if(!canvas)return;
+  const drag=state.drags[id];
+  canvas.onmousedown=e=>{drag.dragging=true;drag.lastX=e.clientX;drag.lastY=e.clientY;};
+  document.onmousemove=e=>{if(!drag.dragging)return;drag.extraRY+=(e.clientX-drag.lastX)*.01;drag.extraRX+=(e.clientY-drag.lastY)*.008;drag.lastX=e.clientX;drag.lastY=e.clientY;};
+  document.onmouseup=()=>{drag.dragging=false;};
+}
+
+// ─── Main loop ────────────────────────────────────────────────────────────────
+let lastTime=null;
+function loop(now){
+  requestAnimationFrame(loop);
+  if(lastTime===null)lastTime=now;
+  const delta=Math.min((now-lastTime)/1000,.05);
+  lastTime=now;
+  MODELS.forEach(m=>{
+    if(state.playing)state.elapsed[m.id]+=delta*state.speed;
+    const canvas=state.canvases[m.id]||document.getElementById('canvas-'+m.id);
+    if(!canvas){state.canvases[m.id]=document.getElementById('canvas-'+m.id);return;}
+    // Auto-resize if needed
+    if(canvas.offsetWidth*Math.min(devicePixelRatio,2)!==canvas.width||canvas.offsetHeight*Math.min(devicePixelRatio,2)!==canvas.height){resizeCanvas(m.id);}
+    drawModel(m.id,canvas,state.elapsed[m.id]);
+  });
+}
+
+// ─── Window resize ────────────────────────────────────────────────────────────
+window.onresize=()=>{
+  const pbg=document.getElementById('particle-bg');
+  pbg.width=window.innerWidth;pbg.height=window.innerHeight;
+  MODELS.forEach(m=>resizeCanvas(m.id));
+};
+
+// Setup drag on all canvases after DOM ready
+setTimeout(()=>{MODELS.forEach(m=>setupDrag(m.id));},200);
+
+// ─── Init ─────────────────────────────────────────────────────────────────────
+buildDOM();
+requestAnimationFrame(loop);
+</script>
+</body>
+</html>
